@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI GameForge</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0d1117;color:#e6edf3;font-family:system-ui,sans-serif}
+#app{display:flex;flex-direction:column;height:100vh}
+.topbar{display:flex;justify-content:space-between;align-items:center;padding:8px 12px;background:#161b22;border-bottom:1px solid #30363d}
+.brand{font-weight:700}.brand small{font-weight:400;color:#8b949e;margin-left:6px}
+button{background:#21262d;color:#e6edf3;border:1px solid #30363d;border-radius:6px;padding:7px 10px;font-size:14px}
+button.active{background:#1f6feb}
+.workspace{flex:1;display:flex;flex-direction:column;min-height:0}
+.bar{display:flex;flex-wrap:wrap;gap:6px;padding:8px;background:#161b22}
+#view{flex:1;min-height:200px;position:relative}
+#view canvas{width:100%;height:100%;display:block;touch-action:none}
+.side{padding:8px;background:#161b22;border-top:1px solid #30363d;max-height:30vh;overflow:auto;font-size:14px}
+.item{padding:4px 6px;border-radius:4px}.item.sel{background:#1f6feb}
+textarea{width:100%;height:50px;background:#0d1117;color:#e6edf3;border:1px solid #30363d;border-radius:6px}
+#log{color:#8b949e;margin-top:6px}
+</style>
+</head>
+<body>
+<div id="app">
+<header class="topbar"><div class="brand">GAMEFORGE<small>AI Creation Studio</small></div><div><button id="clear">New scene</button></div></header>
+<main class="workspace">
+<div class="bar" id="tools">
+<button class="active" data-tool="select">Select</button>
+<button data-tool="move">Move</button>
+<button data-tool="rotate">Rotate</button>
+<button data-tool="scale">Scale</button>
+<button data-add="cube">+ Cube</button>
+<button data-add="sphere">+ Sphere</button>
+<button data-add="ground">+ Ground</button>
+<button data-add="light">+ Light</button>
+</div>
+<div id="view"></div>
+<div class="side">
+<b>Hierarchy</b><div id="list"></div>
+<b>AI Assistant</b>
+<textarea id="prompt" placeholder="Example: add a gold coin"></textarea>
+<button id="build">Build feature</button>
+<div id="log">Try: add a gold coin, create a platform, add a blue sphere.</div>
+</div>
+</main>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const view=document.getElementById('view');
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x10151c);
+const cam=new THREE.PerspectiveCamera(60,1,0.1,200);
+const renderer=new THREE.WebGLRenderer({antialias:true});
+view.appendChild(renderer.domElement);
+scene.add(new THREE.AmbientLight(0xffffff,0.5));
+const sun=new THREE.DirectionalLight(0xffffff,0.8);sun.position.set(5,10,5);scene.add(sun);
+scene.add(new THREE.GridHelper(20,20,0x30363d,0x21262d));
+let theta=0.8,phi=1.0,dist=10;
+function place(){cam.position.set(dist*Math.sin(phi)*Math.sin(theta),dist*Math.cos(phi),dist*Math.sin(phi)*Math.cos(theta));cam.lookAt(0,0,0)}
+function resize(){const w=view.clientWidth,h=view.clientHeight;renderer.setSize(w,h);cam.aspect=w/h;cam.updateProjectionMatrix()}
+window.addEventListener('resize',resize);resize();place();
+let drag=null;
+renderer.domElement.addEventListener('pointerdown',e=>{drag=[e.clientX,e.clientY]});
+window.addEventListener('pointerup',()=>drag=null);
+window.addEventListener('pointermove',e=>{if(!drag)return;
+ theta-=(e.clientX-drag[0])*0.01;phi=Math.min(3,Math.max(0.2,phi-(e.clientY-drag[1])*0.01));
+ drag=[e.clientX,e.clientY];place()});
+renderer.domElement.addEventListener('wheel',e=>{dist=Math.min(40,Math.max(3,dist+e.deltaY*0.01));place()});
+const objs=[];let selected=null;let tool='select';
+function refresh(){const l=document.getElementById('list');l.innerHTML='';
+ objs.forEach((o,i)=>{const d=document.createElement('div');d.className='item'+(o===selected?' sel':'');
+ d.textContent=o.userData.name+' '+(i+1);d.onclick=()=>{selected=o;refresh()};l.appendChild(d)})}
+function addObj(kind,color){let m;
+ if(kind==='cube')m=new THREE.Mesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshStandardMaterial({color:color||0x58a6ff}));
+ else if(kind==='sphere')m=new THREE.Mesh(new THREE.SphereGeometry(0.6,32,16),new THREE.MeshStandardMaterial({color:color||0xf78166}));
+ else if(kind==='coin'){m=new THREE.Mesh(new THREE.CylinderGeometry(0.5,0.5,0.1,32),new THREE.MeshStandardMaterial({color:0xffd700,metalness:0.8,roughness:0.3}));m.rotation.x=Math.PI/2;m.userData.spin=true}
+ else if(kind==='ground'||kind==='platform'){m=new THREE.Mesh(new THREE.BoxGeometry(6,0.4,6),new THREE.MeshStandardMaterial({color:color||0x3fb950}))}
+ else if(kind==='light'){m=new THREE.PointLight(0xffffff,1,20)}
+ m.userData.name=kind;
+ m.position.set((Math.random()-0.5)*4,kind==='ground'||kind==='platform'?0:1,(Math.random()-0.5)*4);
+ scene.add(m);objs.push(m);selected=m;refresh()}
+document.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>addObj(b.dataset.add));
+document.querySelectorAll('[data-tool]').forEach(b=>b.onclick=()=>{tool=b.dataset.tool;
+ document.querySelectorAll('[data-tool]').forEach(x=>x.classList.toggle('active',x===b))});
+renderer.domElement.addEventListener('click',()=>{if(!selected||tool==='select')return;
+ if(tool==='move')selected.position.x+=0.5;
+ if(tool==='rotate')selected.rotation.y+=0.4;
+ if(tool==='scale'&&selected.scale)selected.scale.multiplyScalar(1.15)});
+document.getElementById('clear').onclick=()=>{objs.splice(0).forEach(o=>scene.remove(o));selected=null;refresh()};
+const colors={red:0xf85149,blue:0x58a6ff,green:0x3fb950,yellow:0xe3b341,gold:0xffd700,purple:0xa371f7,white:0xffffff,orange:0xf0883e};
+document.getElementById('build').onclick=()=>{
+ const t=document.getElementById('prompt').value.toLowerCase();const log=document.getElementById('log');
+ let color;for(const c in colors)if(t.includes(c))color=colors[c];
+ if(t.includes('coin'))addObj('coin');
+ else if(t.includes('platform')||t.includes('ground'))addObj('platform',color);
+ else if(t.includes('sphere')||t.includes('ball'))addObj('sphere',color);
+ else if(t.includes('cube')||t.includes('box'))addObj('cube',color);
+ else if(t.includes('light'))addObj('light');
+ else{log.textContent='I can add: coin, platform, sphere, cube, light.';return}
+ log.textContent='Done: '+t;document.getElementById('prompt').value=''};
+function loop(){requestAnimationFrame(loop);objs.forEach(o=>{if(o.userData.spin)o.rotation.z+=0.03});renderer.render(scene,cam)}
+addObj('cube');loop();
+</script>
+</body>
+</html>
